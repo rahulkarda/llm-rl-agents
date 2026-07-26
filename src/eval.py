@@ -73,9 +73,11 @@ def evaluate_win_rate(agent, env_fn, episodes=100, baseline=None, win_criteria=N
         current_agent.reset()  # Ensure agent state is reset before episode
         while not (done or truncated):
             action = current_agent.act(obs)
+            prev_obs = obs
             obs, reward, done, truncated, info = env.step(action)
             if hasattr(current_agent, 'step'):
-                current_agent.step()
+                # Fix: record (observation, action) in step_history
+                current_agent.step(prev_obs, action)
             total_reward += reward
         # Determine win
         if win_criteria:
@@ -108,39 +110,40 @@ def evaluate_cost_per_episode(agent, env_fn, episodes=10, cost_keys=("cost", "ap
         agent: Agent instance.
         env_fn: Callable that returns a new env instance.
         episodes: Number of episodes.
-        cost_keys: Tuple of keys to look for in transition dicts (top-level or under 'info').
+        cost_keys: Tuple of keys to look for in info dicts (default: ('cost', 'api_cost')).
     Returns:
-        dict with keys: 'avg_cost', 'per_episode_costs', 'cost_keys'
+        dict with keys: 'avg_cost', 'episode_costs', 'episodes'
     """
-    per_episode_costs = []
+    episode_costs = []
     for ep in range(episodes):
         env = env_fn()
         obs, _ = env.reset()
         done = False
         truncated = False
+        info = {}
+        current_agent = agent
+        current_agent.reset()
         episode_trace = []
-        agent.reset()
         while not (done or truncated):
-            action = agent.act(obs)
+            action = current_agent.act(obs)
+            prev_obs = obs
             obs, reward, done, truncated, info = env.step(action)
-            transition = {
-                "observation": obs,
+            if hasattr(current_agent, 'step'):
+                current_agent.step(prev_obs, action)
+            episode_trace.append({
+                "observation": prev_obs,
                 "action": action,
                 "reward": reward,
                 "info": info,
-            }
-            episode_trace.append(transition)
-            if hasattr(agent, 'step'):
-                agent.step()
-        # Compute episode cost
-        cost = compute_episode_cost(episode_trace, cost_keys=cost_keys)
-        per_episode_costs.append(cost)
+            })
+        cost = compute_episode_cost(episode_trace, cost_keys)
+        episode_costs.append(cost)
         env.close()
-    avg_cost = sum(per_episode_costs) / len(per_episode_costs) if per_episode_costs else 0.0
+    avg_cost = sum(episode_costs) / len(episode_costs) if episode_costs else 0.0
     return {
         "avg_cost": avg_cost,
-        "per_episode_costs": per_episode_costs,
-        "cost_keys": cost_keys,
+        "episode_costs": episode_costs,
+        "episodes": episodes,
     }
 
 
@@ -148,30 +151,31 @@ def compare_traces_side_by_side(trace_a, trace_b, keys=None):
     """
     Compare two episode traces step-wise, showing differences for selected keys.
     Args:
-        trace_a: List of transition dicts.
-        trace_b: Same length, list of transition dicts.
-        keys: List of keys to compare (optional; if None, uses all keys from both traces).
+        trace_a: List of dicts (episode trace A).
+        trace_b: List of dicts (episode trace B).
+        keys: List of keys to compare (default: all keys in either trace).
     Returns:
-        List of dicts, each showing comparison for the step.
+        List of dicts, each showing side-by-side values for keys at each step.
     """
-    comparison = []
-    len_a, len_b = len(trace_a), len(trace_b)
+    len_a = len(trace_a)
+    len_b = len(trace_b)
     max_len = max(len_a, len_b)
-    # Determine keys
+    comparison = []
+    # Default keys: union of all keys in both traces
     if keys is None:
-        keys = set()
-        if trace_a:
-            keys.update(flatten_dict_keys(trace_a[0]))
-        if trace_b:
-            keys.update(flatten_dict_keys(trace_b[0]))
-        keys = sorted(list(keys))
+        all_keys = set()
+        for t in trace_a:
+            all_keys.update(t.keys())
+        for t in trace_b:
+            all_keys.update(t.keys())
+        keys = sorted(list(all_keys))
     for i in range(max_len):
-        step = {"step": i}
-        a = trace_a[i] if i < len_a else None
-        b = trace_b[i] if i < len_b else None
+        step = {}
+        ta = trace_a[i] if i < len_a else {}
+        tb = trace_b[i] if i < len_b else {}
         for k in keys:
-            step[f"a_{k}"] = a[k] if a and k in a else None
-            step[f"b_{k}"] = b[k] if b and k in b else None
+            step[f"A_{k}"] = ta.get(k, None)
+            step[f"B_{k}"] = tb.get(k, None)
         comparison.append(step)
     return comparison
 
@@ -180,7 +184,7 @@ def episode_reward_summary(trace):
     """
     Compute total, mean, and step-wise rewards from an episode trace.
     Args:
-        trace: list of dicts, each must have 'reward' key (can be missing or zero for a step).
+        trace: List of dicts (each must have 'reward' key or zero).
     Returns:
         dict with keys: 'total_reward', 'mean_reward', 'step_rewards'
     """
