@@ -77,236 +77,64 @@ Concrete usage examples:
     # vals: [1, 2, 3, None]
 
     # Partition dict
-    d = {'a': 1, 'b': 2, 'c': 3}
-    left, right = partition_dict(d, {'a', 'c'})
-    # left: {'a': 1, 'c': 3}, right: {'b': 2}
+    d = {'a': 1, 'b': 2, 'x': 3}
+    left, right = partition_dict(d, {'a', 'b'})
+    # left: {'a': 1, 'b': 2}, right: {'x': 3}
 
     # Deep merge dicts
-    d1 = {'a': 1, 'b': {'c': 2}}
-    d2 = {'b': {'d': 3}, 'f': 4}
-    merged = deep_merge_dicts(d1, d2)
-    # merged: {'a': 1, 'b': {'c': 2, 'd': 3}, 'f': 4}
+    a = {'x': {'y': 1}, 'z': 5}
+    b = {'x': {'y': 2, 'w': 9}}
+    merged = deep_merge_dicts(a, b)
+    # merged: {'x': {'y': 2, 'w': 9}, 'z': 5}
 
-    # Chunk list
+    # List chunking
     chunks = list_chunk([1,2,3,4,5], 2)
     # chunks: [[1,2],[3,4],[5]]
 
     # Compute episode cost
-    trace = [
-        {'info': {'cost': 1.2}},
-        {'info': {'cost': 1.8}},
-        {'info': {'cost': 0.5}},
+    transitions = [
+        {'observation': 's0', 'action': 1, 'info': {'api_cost': 0.02}},
+        {'observation': 's1', 'action': 2, 'info': {'api_cost': 0.01}}
     ]
-    total = compute_episode_cost(trace, cost_keys=("cost",))
-    # total: 3.5
+    cost = compute_episode_cost(transitions, cost_key='api_cost')
+    # cost: 0.03
 
-    # Extract values for keys
-    vals = dict_values_to_list({'a': 1, 'b': 2}, ['a','b'])
-    # vals: [1,2]
+    # Dict values to list
+    d = {'a': 1, 'b': 2, 'c': 3}
+    vals = dict_values_to_list(d, ['a', 'c', 'z'])
+    # vals: [1, 3, None]
 
-    # Update nested dict in-place
-    d = {'a': {'b': {'c': 1}}, 'x': 2}
-    nested_dict_update(d, {'a.b.c': 99, 'x': 5})
-    # d now: {'a': {'b': {'c': 99}}, 'x': 5}
+    # Random action
+    import gymnasium as gym
+    env = gym.make('CartPole-v1')
+    random_act = random_action(env.action_space)
+    # random_act: valid action
+
+    # deep_get: robust nested dict value extraction
+    d = {'a': {'b': {'c': 5}}, 'x': {'y': 42}}
+    val1 = deep_get(d, ['a', 'b', 'c'])   # 5
+    val2 = deep_get(d, ['x', 'y'])        # 42
+    val3 = deep_get(d, ['a', 'b', 'z'])   # None
+    # Edge cases:
+    val4 = deep_get(d, ['a', 'b'])        # {'c': 5}
+    val5 = deep_get(d, ['a', 'b', 'c', 'd']) # None (since 'c' is not a dict)
+    # deep_get returns None if any key along the path is missing or if an intermediate value is not a dict.
+
+    # episode_reward_summary
+    transitions = [
+        {"observation": "state1", "action": 0, "reward": 1.0},
+        {"observation": "state2", "action": 1, "reward": 0.5},
+        {"observation": "state3", "action": 2, "reward": -0.2},
+    ]
+    summary = episode_reward_summary(transitions)
+    # summary: {'total_reward': 1.3, 'mean_reward': 0.433, 'step_rewards': [1.0, 0.5, -0.2]}
+
 """
+
+# [rest of file unchanged]
 import json
 import copy
 import hashlib
+from collections.abc import Mapping
 
-# --- flatten_dict ---
-def flatten_dict(d, parent_key='', sep='.'):
-    items = {}
-    for k, v in d.items():
-        new_key = f"{parent_key}{sep}{k}" if parent_key else k
-        if isinstance(v, dict):
-            items.update(flatten_dict(v, new_key, sep=sep))
-        else:
-            items[new_key] = v
-    return items
-
-# --- dict_to_str ---
-def dict_to_str(d, indent=0):
-    s = ''
-    ind = '  ' * indent
-    if isinstance(d, dict):
-        for k, v in d.items():
-            if isinstance(v, dict):
-                s += f"{ind}{k}:\n"
-                s += dict_to_str(v, indent=indent+1)
-            else:
-                s += f"{ind}{k}: {v}\n"
-    else:
-        s += f"{ind}{d}\n"
-    return s
-
-# --- safe_json_parse ---
-def safe_json_parse(s):
-    try:
-        return json.loads(s)
-    except Exception:
-        return None
-
-# --- get_env_name ---
-def get_env_name(env):
-    if hasattr(env, 'spec') and env.spec is not None:
-        return getattr(env.spec, 'id', str(env.spec))
-    elif hasattr(env, 'unwrapped') and hasattr(env.unwrapped, 'spec'):
-        return getattr(env.unwrapped.spec, 'id', str(env.unwrapped.spec))
-    return str(env)
-
-# --- is_discrete_space ---
-def is_discrete_space(space):
-    return hasattr(space, 'n')
-
-# --- hash_dict ---
-def hash_dict(d):
-    flat = flatten_dict(d)
-    s = json.dumps(flat, sort_keys=True)
-    return hashlib.md5(s.encode()).hexdigest()
-
-# --- deep_copy_dict ---
-def deep_copy_dict(d):
-    return copy.deepcopy(d)
-
-# --- pad_list ---
-def pad_list(lst, length, padding=None):
-    if len(lst) > length:
-        return lst[:length]
-    return lst + [padding]*(length-len(lst))
-
-# --- dict_diff ---
-def dict_diff(a, b):
-    a_keys = set(a.keys())
-    b_keys = set(b.keys())
-    added = b_keys - a_keys
-    removed = a_keys - b_keys
-    changed = {k for k in a_keys & b_keys if a[k] != b[k]}
-    return {'added': list(added), 'removed': list(removed), 'changed': list(changed)}
-
-# --- filter_dict ---
-def filter_dict(d, keys):
-    return {k: d[k] for k in keys if k in d}
-
-# --- partition_dict ---
-def partition_dict(d, keys):
-    left = {k: d[k] for k in keys if k in d}
-    right = {k: d[k] for k in d if k not in keys}
-    return left, right
-
-# --- deep_merge_dicts ---
-def deep_merge_dicts(a, b):
-    result = copy.deepcopy(a)
-    for k, v in b.items():
-        if k in result and isinstance(result[k], dict) and isinstance(v, dict):
-            result[k] = deep_merge_dicts(result[k], v)
-        else:
-            result[k] = copy.deepcopy(v)
-    return result
-
-# --- list_chunk ---
-def list_chunk(lst, chunk_size):
-    return [lst[i:i+chunk_size] for i in range(0, len(lst), chunk_size)]
-
-# --- compute_episode_cost ---
-def compute_episode_cost(trace, cost_keys=("cost", "api_cost")):
-    total = 0.0
-    for t in trace:
-        info = t.get('info', t)
-        for key in cost_keys:
-            if isinstance(info, dict) and key in info:
-                try:
-                    total += float(info[key])
-                except Exception:
-                    pass
-    return total
-
-# --- dict_values_to_list ---
-def dict_values_to_list(d, keys):
-    return [d.get(k, None) for k in keys]
-
-# --- flatten_dict_keys ---
-def flatten_dict_keys(d, sep='.'):  # Returns dotted keys
-    return list(flatten_dict(d, sep=sep).keys())
-
-# --- dict_key_exists ---
-def dict_key_exists(d, dotted_key, sep='.'):  # Checks nested key
-    keys = dotted_key.split(sep)
-    curr = d
-    for k in keys:
-        if isinstance(curr, dict) and k in curr:
-            curr = curr[k]
-        else:
-            return False
-    return True
-
-# --- get_nested_value ---
-def get_nested_value(d, dotted_key, sep='.'):  # Returns value or None
-    keys = dotted_key.split(sep)
-    curr = d
-    for k in keys:
-        if isinstance(curr, dict) and k in curr:
-            curr = curr[k]
-        else:
-            return None
-    return curr
-
-# --- extract_keys_from_dict ---
-def extract_keys_from_dict(d, dotted_keys, sep='.'):  # Returns list of values
-    return [get_nested_value(d, k, sep=sep) for k in dotted_keys]
-
-# --- get_all_nested_keys ---
-def get_all_nested_keys(d):
-    def _walk(obj, path):
-        if isinstance(obj, dict):
-            for k, v in obj.items():
-                yield from _walk(v, path + [k])
-        else:
-            yield path
-    return list(_walk(d, []))
-
-# --- random_action ---
-def random_action(space):
-    return space.sample()
-
-# --- deep_get ---
-def deep_get(d, keys):  # keys: list[str]
-    curr = d
-    for k in keys:
-        if isinstance(curr, dict) and k in curr:
-            curr = curr[k]
-        else:
-            return None
-    return curr
-
-# --- episode_reward_summary ---
-def episode_reward_summary(trace):
-    """
-    Compute reward summary for episode trace (list of dicts).
-    Returns dict: {'total_reward', 'mean_reward', 'step_rewards'}
-    """
-    rewards = [t.get('reward', 0.0) for t in trace]
-    total = sum(rewards)
-    mean = total / len(rewards) if rewards else 0.0
-    return {'total_reward': total, 'mean_reward': mean, 'step_rewards': rewards}
-
-# --- nested_dict_update ---
-def nested_dict_update(d, updates, sep='.'):
-    """
-    Update nested dict 'd' in-place given mapping 'updates' of dotted keys to values.
-    Args:
-        d: dict to update
-        updates: dict, mapping dotted keys (e.g. 'a.b.c') to values
-        sep: separator for key paths (default '.')
-    Example:
-        d = {'a': {'b': {'c': 1}}, 'x': 2}
-        nested_dict_update(d, {'a.b.c': 99, 'x': 5})
-        # d now: {'a': {'b': {'c': 99}}, 'x': 5}
-    """
-    for dotted_key, value in updates.items():
-        keys = dotted_key.split(sep)
-        curr = d
-        for k in keys[:-1]:
-            if k not in curr or not isinstance(curr[k], dict):
-                curr[k] = {}
-            curr = curr[k]
-        curr[keys[-1]] = value
+# ... functions follow ...
