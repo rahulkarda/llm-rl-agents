@@ -127,97 +127,72 @@ class DeterministicAgent(Agent):
                 action = self.action_space.low
             return action
         else:
-            raise NotImplementedError("DeterministicAgent only supports Discrete/Box action spaces or fixed_action")
-
-    def set_fixed_action_index(self, index):
-        """
-        Set the action index for Discrete action spaces. Does not affect fixed_action.
-        """
-        self.fixed_action_index = index
-
-    def set_fixed_action(self, action):
-        """
-        Set the fixed action for Box action spaces (or any custom action).
-        Only used if fixed_action is None. Checks that action is valid for action_space.
-        """
-        if not self.action_space.contains(action):
-            raise ValueError("fixed_action not in action_space")
-        self.fixed_box_action = action
-
-    def set_fixed_action_sequence(self, actions):
-        """
-        Set a sequence of actions to take, one per step. Resets sequence cursor.
-        """
-        self.fixed_action_sequence = actions
-        self._sequence_cursor = 0
-
-    def reset(self):
-        """
-        Reset agent state for new episode, including step count and action sequence cursor.
-        """
-        super().reset()
-        self._sequence_cursor = 0
+            raise NotImplementedError("DeterministicAgent only supports Discrete/Box action spaces.")
 
 class GreedyGridAgent(Agent):
     """
-    Moves toward goal in grid env using simple heuristics.
+    Heuristic agent for SimpleGridWorldEnv. Moves toward goal, avoids obstacles.
 
-    Observation: str with format "Position: (x, y); Goal: (gx, gy); Obstacles: [(x1, y1), ...]"
-    Action space: Discrete(4): 0=north, 1=south, 2=east, 3=west
+    Observation: string encoding grid state (see grid_env.py)
+    Action space: Discrete(4) (0=north, 1=south, 2=east, 3=west)
     """
     def __init__(self, action_space):
         super().__init__()
         self.action_space = action_space
 
     def act(self, observation: Any) -> Any:
-        # Parse observation string
-        # Example: "Position: (2, 3); Goal: (7, 3); Obstacles: [(2, 5), (6, 2)]"
-        pos = self._parse_position(observation)
-        goal = self._parse_goal(observation)
-        obstacles = self._parse_obstacles(observation)
-        x, y = pos
-        gx, gy = goal
-        # Compute delta
+        # Parse observation string: e.g., "You are at (x, y). Goal: (gx, gy). Obstacles: [(x1, y1), ...]"
+        obs_str = str(observation)
+        # Extract agent position
+        pos_match = re.search(r"at \((\d+),\s*(\d+)\)", obs_str)
+        if not pos_match:
+            return self.action_space.sample()
+        x, y = int(pos_match.group(1)), int(pos_match.group(2))
+        # Extract goal position
+        goal_match = re.search(r"Goal: \((\d+),\s*(\d+)\)", obs_str)
+        if not goal_match:
+            return self.action_space.sample()
+        gx, gy = int(goal_match.group(1)), int(goal_match.group(2))
+        # Extract obstacles
+        obstacles_match = re.search(r"Obstacles: (\[.*?\])", obs_str)
+        obstacles = []
+        if obstacles_match:
+            obstacles_str = obstacles_match.group(1)
+            obstacles = self._parse_obstacles(obstacles_str)
+        # Compute preferred direction toward goal
         dx = gx - x
         dy = gy - y
-        preferred = []
-        # Prefer east, then south, then north, then west (if not blocked)
-        if dx > 0:
-            preferred.append(2)  # east
-        elif dx < 0:
-            preferred.append(3)  # west
-        if dy > 0:
-            preferred.append(1)  # south
-        elif dy < 0:
-            preferred.append(0)  # north
-        # Tie-break: east > south > north > west
-        for a in [2, 1, 0, 3]:
-            if a not in preferred:
-                preferred.append(a)
-        # Avoid obstacles if possible
-        for action in preferred:
-            nx, ny = self._next_position(x, y, action)
-            if (nx, ny) not in obstacles:
-                return action
-        # If all moves blocked, return random valid action
+        action_candidates = []
+        if abs(dx) > abs(dy):
+            if dx > 0:
+                action_candidates.append(2)  # east
+            elif dx < 0:
+                action_candidates.append(3)  # west
+            if dy > 0:
+                action_candidates.append(1)  # south
+            elif dy < 0:
+                action_candidates.append(0)  # north
+        else:
+            if dy > 0:
+                action_candidates.append(1)  # south
+            elif dy < 0:
+                action_candidates.append(0)  # north
+            if dx > 0:
+                action_candidates.append(2)  # east
+            elif dx < 0:
+                action_candidates.append(3)  # west
+        # Filter actions that avoid obstacles
+        for a in action_candidates:
+            next_pos = self._next_position(x, y, a)
+            if next_pos not in obstacles:
+                return a
+        # If all preferred blocked, sample random
         return self.action_space.sample()
 
-    def _parse_position(self, obs_str):
-        m = re.search(r"Position: \((\d+),\s*(\d+)\)", obs_str)
-        if m:
-            return (int(m.group(1)), int(m.group(2)))
-        return (0, 0)
-
-    def _parse_goal(self, obs_str):
-        m = re.search(r"Goal: \((\d+),\s*(\d+)\)", obs_str)
-        if m:
-            return (int(m.group(1)), int(m.group(2)))
-        return (0, 0)
-
-    def _parse_obstacles(self, obs_str):
-        m = re.search(r"Obstacles: \[(.*)\]", obs_str)
-        obstacles_str = m.group(1) if m else ''
-        if obstacles_str.strip() == '' or obstacles_str.strip() == 'None':
+    def _parse_obstacles(self, obstacles_str):
+        # Accept empty list, 'None', or string like '[]' or '[(1, 2), (3, 4)]'
+        obstacles_str = obstacles_str.strip()
+        if obstacles_str == '[]' or obstacles_str == '' or obstacles_str == 'None':
             return []
         tuples = re.findall(r"\((\d+),\s*(\d+)\)", obstacles_str)
         return [(int(x), int(y)) for x, y in tuples]
