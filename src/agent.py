@@ -127,72 +127,85 @@ class DeterministicAgent(Agent):
                 action = self.action_space.low
             return action
         else:
-            raise NotImplementedError("DeterministicAgent only supports Discrete/Box action spaces.")
+            raise NotImplementedError("DeterministicAgent only supports Discrete/Box action spaces")
+
+    def reset(self):
+        super().reset()
+        self._sequence_cursor = 0
 
 class GreedyGridAgent(Agent):
     """
-    Heuristic agent for SimpleGridWorldEnv. Moves toward goal, avoids obstacles.
-
-    Observation: string encoding grid state (see grid_env.py)
-    Action space: Discrete(4) (0=north, 1=south, 2=east, 3=west)
+    Heuristic agent for grid world: moves toward goal, avoids obstacles.
+    Action mapping: 0=north, 1=south, 2=east, 3=west.
+    Works with SimpleGridWorldEnv (see grid_env.py).
     """
-    def __init__(self, action_space):
+    def __init__(self, action_space, grid_size=10, max_steps=150):
         super().__init__()
         self.action_space = action_space
+        self.grid_size = grid_size   # Increased default grid_size from 8 to 10
+        self.max_steps = max_steps   # Increased default max_steps from 100 to 150
 
     def act(self, observation: Any) -> Any:
-        # Parse observation string: e.g., "You are at (x, y). Goal: (gx, gy). Obstacles: [(x1, y1), ...]"
-        obs_str = str(observation)
-        # Extract agent position
-        pos_match = re.search(r"at \((\d+),\s*(\d+)\)", obs_str)
-        if not pos_match:
-            return self.action_space.sample()
-        x, y = int(pos_match.group(1)), int(pos_match.group(2))
-        # Extract goal position
-        goal_match = re.search(r"Goal: \((\d+),\s*(\d+)\)", obs_str)
-        if not goal_match:
-            return self.action_space.sample()
-        gx, gy = int(goal_match.group(1)), int(goal_match.group(2))
-        # Extract obstacles
-        obstacles_match = re.search(r"Obstacles: (\[.*?\])", obs_str)
-        obstacles = []
-        if obstacles_match:
-            obstacles_str = obstacles_match.group(1)
-            obstacles = self._parse_obstacles(obstacles_str)
-        # Compute preferred direction toward goal
+        # Observation is a string: 'Agent at (x, y). Goal at (gx, gy). Obstacles: [(ox1, oy1), ...]'
+        agent_pos, goal_pos, obstacles = self._parse_obs(observation)
+        x, y = agent_pos
+        gx, gy = goal_pos
+        # Simple greedy policy: move closer to goal, avoid obstacles
         dx = gx - x
         dy = gy - y
         action_candidates = []
         if abs(dx) > abs(dy):
+            # Move horizontally first
             if dx > 0:
-                action_candidates.append(2)  # east
+                action_candidates.append(2)  # East
             elif dx < 0:
-                action_candidates.append(3)  # west
+                action_candidates.append(3)  # West
             if dy > 0:
-                action_candidates.append(1)  # south
+                action_candidates.append(1)  # South
             elif dy < 0:
-                action_candidates.append(0)  # north
+                action_candidates.append(0)  # North
         else:
+            # Move vertically first
             if dy > 0:
-                action_candidates.append(1)  # south
+                action_candidates.append(1)
             elif dy < 0:
-                action_candidates.append(0)  # north
+                action_candidates.append(0)
             if dx > 0:
-                action_candidates.append(2)  # east
+                action_candidates.append(2)
             elif dx < 0:
-                action_candidates.append(3)  # west
-        # Filter actions that avoid obstacles
-        for a in action_candidates:
-            next_pos = self._next_position(x, y, a)
-            if next_pos not in obstacles:
-                return a
-        # If all preferred blocked, sample random
-        return self.action_space.sample()
+                action_candidates.append(3)
+        # Check if action leads to obstacle
+        for action in action_candidates:
+            nx, ny = self._next_position(x, y, action)
+            if (nx, ny) not in obstacles and self._in_bounds(nx, ny):
+                return action
+        # Fallback: try all actions (avoid obstacles)
+        for action in range(self.action_space.n):
+            nx, ny = self._next_position(x, y, action)
+            if (nx, ny) not in obstacles and self._in_bounds(nx, ny):
+                return action
+        # If blocked, stay put (default to north)
+        return 0
+
+    def _in_bounds(self, x, y):
+        return 0 <= x < self.grid_size and 0 <= y < self.grid_size
+
+    def _parse_obs(self, obs_str):
+        # Parse 'Agent at (x, y). Goal at (gx, gy). Obstacles: [(ox1, oy1), ...]'
+        m_agent = re.search(r"Agent at \((\d+),\s*(\d+)\)", obs_str)
+        m_goal = re.search(r"Goal at \((\d+),\s*(\d+)\)", obs_str)
+        m_obstacles = re.search(r"Obstacles: (\[.*\]|None)", obs_str)
+        if m_agent and m_goal:
+            x, y = int(m_agent.group(1)), int(m_agent.group(2))
+            gx, gy = int(m_goal.group(1)), int(m_goal.group(2))
+            obstacles_str = m_obstacles.group(1) if m_obstacles else 'None'
+            obstacles = self._parse_obstacles(obstacles_str)
+            return (x, y), (gx, gy), obstacles
+        else:
+            return (0, 0), (0, 0), []
 
     def _parse_obstacles(self, obstacles_str):
-        # Accept empty list, 'None', or string like '[]' or '[(1, 2), (3, 4)]'
-        obstacles_str = obstacles_str.strip()
-        if obstacles_str == '[]' or obstacles_str == '' or obstacles_str == 'None':
+        if obstacles_str == 'None':
             return []
         tuples = re.findall(r"\((\d+),\s*(\d+)\)", obstacles_str)
         return [(int(x), int(y)) for x, y in tuples]
