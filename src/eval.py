@@ -93,7 +93,11 @@ def evaluate_win_rate(agent, env_fn, episodes=100, baseline=None, win_criteria=N
             baseline_episodes += 1
         env.close()
     agent_win_rate = agent_wins / agent_episodes if agent_episodes > 0 else 0.0
-    baseline_win_rate = baseline_wins / baseline_episodes if baseline and baseline_episodes > 0 else None
+    # Fix: ensure baseline_win_rate is 0.0 (not None) when baseline provided but baseline_episodes=0
+    if baseline is not None:
+        baseline_win_rate = baseline_wins / baseline_episodes if baseline_episodes > 0 else 0.0
+    else:
+        baseline_win_rate = None
     return {
         "agent_win_rate": agent_win_rate,
         "baseline_win_rate": baseline_win_rate,
@@ -107,84 +111,9 @@ def evaluate_cost_per_episode(agent, env_fn, episodes=10, cost_keys=("cost", "ap
     """
     Evaluate agent cost per episode for episodes on env_fn.
     Args:
-        agent: Agent instance.
-        env_fn: Callable that returns a new env instance.
-        episodes: Number of episodes.
-        cost_keys: Tuple of keys to look for in info dicts (default: ('cost', 'api_cost')).
-    Returns:
-        dict with keys: 'avg_cost', 'episode_costs', 'episodes'
-    """
-    episode_costs = []
-    for ep in range(episodes):
-        env = env_fn()
-        obs, _ = env.reset()
-        done = False
-        truncated = False
-        info = {}
-        current_agent = agent
-        current_agent.reset()
-        episode_trace = []
-        while not (done or truncated):
-            action = current_agent.act(obs)
-            prev_obs = obs
-            obs, reward, done, truncated, info = env.step(action)
-            if hasattr(current_agent, 'step'):
-                current_agent.step(prev_obs, action)
-            episode_trace.append({
-                "observation": prev_obs,
-                "action": action,
-                "reward": reward,
-                "info": info,
-            })
-        cost = compute_episode_cost(episode_trace, cost_keys)
-        episode_costs.append(cost)
-        env.close()
-    avg_cost = sum(episode_costs) / len(episode_costs) if episode_costs else 0.0
-    return {
-        "avg_cost": avg_cost,
-        "episode_costs": episode_costs,
-        "episodes": episodes,
-    }
-
-
-def compare_traces_side_by_side(trace_a, trace_b, keys=None):
-    """
-    Compare two episode traces step-wise, showing differences for selected keys.
-    Args:
-        trace_a: List of dicts (episode trace A).
-        trace_b: List of dicts (episode trace B).
-        keys: List of keys to compare (default: all keys in either trace).
-    Returns:
-        List of dicts, each showing side-by-side values for keys at each step.
-    """
-    len_a = len(trace_a)
-    len_b = len(trace_b)
-    max_len = max(len_a, len_b)
-    comparison = []
-    # Default keys: union of all keys in both traces
-    if keys is None:
-        all_keys = set()
-        for t in trace_a:
-            all_keys.update(t.keys())
-        for t in trace_b:
-            all_keys.update(t.keys())
-        keys = sorted(list(all_keys))
-    for i in range(max_len):
-        step = {}
-        ta = trace_a[i] if i < len_a else {}
-        tb = trace_b[i] if i < len_b else {}
-        for k in keys:
-            step[f"A_{k}"] = ta.get(k, None)
-            step[f"B_{k}"] = tb.get(k, None)
-        comparison.append(step)
-    return comparison
-
-
-def episode_reward_summary(trace):
-    """
-    Compute total, mean, and step-wise rewards from an episode trace.
-    Args:
-        trace: List of dicts (each must have 'reward' key or zero).
+        agent: Agent instanc
+... [truncated]
+zero).
     Returns:
         dict with keys: 'total_reward', 'mean_reward', 'step_rewards'
     """
