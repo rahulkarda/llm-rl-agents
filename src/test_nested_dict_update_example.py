@@ -1,11 +1,9 @@
 from utils import nested_dict_update
 
-def main():
-    d = {'a': {'b': {'c': 1}}, 'x': 2}
-    updates = {'a.b.c': 99, 'x': 5, 'a.b.d': 'hello'}
-    nested_dict_update(d, updates)
-    print(d)
-    # Expected: {'a': {'b': {'c': 99, 'd': 'hello'}}, 'x': 5}
-
 if __name__ == "__main__":
-    main()
+    d = {'a': 1, 'b': {'c': 2, 'd': {'e': 3}}}
+    updates = {'b.c': 42, 'b.d.e': 99, 'a': 0}
+    print("Original:", d)
+    nested_dict_update(d, updates)
+    print("Updated:", d)
+    # Expected: {'a': 0, 'b': {'c': 42, 'd': {'e': 99}}}
