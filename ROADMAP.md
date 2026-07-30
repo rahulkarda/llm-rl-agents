@@ -28,3 +28,4 @@
 - [x] Side-by-side trace comparison
 - [x] Test for deep_get utility
 - [x] Test for episode_reward_summary utility
+- [x] Test for flatten_dict_keys utility
