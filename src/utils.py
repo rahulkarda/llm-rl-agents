@@ -77,50 +77,9 @@ Concrete usage examples:
     # vals: [1, 2, 3, None]
 
     # Partition dict
-    d = {'a': 1, 'b': 2, 'x': 3}
-    left, right = partition_dict(d, {'a', 'b'})
-    # left: {'a': 1, 'b': 2}, right: {'x': 3}
-
-    # Deep merge dicts
-    a = {'x': {'y': 1}, 'z': 5}
-    b = {'x': {'y': 2, 'w': 9}}
-    merged = deep_merge_dicts(a, b)
-    # merged: {'x': {'y': 2, 'w': 9}, 'z': 5}
-
-    # List chunking
-    chunks = list_chunk([1,2,3,4,5], 2)
-    # chunks: [[1,2],[3,4],[5]]
-
-    # Compute episode cost
-    transitions = [
-        {'observation': 's0', 'action': 1, 'info': {'api_cost': 0.02}},
-        {'observation': 's1', 'action': 2, 'info': {'api_cost': 0.01}}
-    ]
-    cost = compute_episode_cost(transitions, cost_key='api_cost')
-    # cost: 0.03
-
-    # Dict values to list
-    d = {'a': 1, 'b': 2, 'c': 3}
-    vals = dict_values_to_list(d, ['a', 'c', 'z'])
-    # vals: [1, 3, None]
-
-    # Random action
-    import gymnasium as gym
-    env = gym.make('CartPole-v1')
-    random_act = random_action(env.action_space)
-    # random_act: valid action
-
-    # deep_get: robust nested dict value extraction
-    d = {'a': {'b': {'c': 5}}, 'x': {'y': 42}}
-    val1 = deep_get(d, ['a', 'b', 'c'])   # 5
-    val2 = deep_get(d, ['x', 'y'])        # 42
-    val3 = deep_get(d, ['a', 'b', 'z'])   # None
-    # Edge cases:
-    val4 = deep_get(d, ['a', 'b'])        # {'c': 5}
-    val5 = deep_get(d, ['a', 'b', 'c', 'd']) # None (since 'c' is not a dict)
-    # deep_get returns None if any key along the path is missing or if an intermediate value is not a dict.
-
-    # episode_reward_summary
+    d = {'a'
+... [truncated]
+mary
     transitions = [
         {"observation": "state1", "action": 0, "reward": 1.0},
         {"observation": "state2", "action": 1, "reward": 0.5},
@@ -131,10 +90,28 @@ Concrete usage examples:
 
 """
 
-# [rest of file unchanged]
 import json
 import copy
 import hashlib
 from collections.abc import Mapping
 
-# ... functions follow ...
+# ... [other functions unchanged] ...
+
+def flatten_dict_keys(d):
+    """
+    Recursively extract all keys from a nested dict, returning them as flat dotted key strings.
+    For example, {'a': 1, 'b': {'c': 2, 'd': {'e': 3}}} -> ['a', 'b.c', 'b.d.e']
+    Returns:
+        List[str]: flat keys as dotted paths for all leaves in the dict.
+    """
+    flat_keys = []
+    def _recurse(curr, path):
+        if isinstance(curr, dict):
+            for k, v in curr.items():
+                _recurse(v, path + [k])
+        else:
+            flat_keys.append('.'.join(path))
+    _recurse(d, [])
+    return flat_keys
+
+# ... [rest of file unchanged] ...
