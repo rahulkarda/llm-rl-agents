@@ -6,12 +6,12 @@ Design:
 - Actions: north, south, east, west.
 - Reward: +1 for reaching goal (bottom-right), else 0.
 - Observation: string describing position and grid.
-- Max steps: configurable (default 100).
+- Max steps: configurable (default 150).
 - Step returns obs (str), reward (float), done (bool), truncated (bool), info (dict).
 
 Usage example:
     from grid_env import SimpleGridWorldEnv
-    env = SimpleGridWorldEnv(grid_size=8, max_steps=100)
+    env = SimpleGridWorldEnv(grid_size=8, max_steps=150)
     obs, _ = env.reset()
     done = False
     while not done:
@@ -38,12 +38,12 @@ class SimpleGridWorldEnv(gym.Env):
     """
     metadata = {"render.modes": ["human"]}
 
-    def __init__(self, grid_size=8, max_steps=100):
+    def __init__(self, grid_size=8, max_steps=150):
         super().__init__()
         self.grid_size = grid_size
         self.max_steps = max_steps
         self.action_space = spaces.Discrete(4)  # 0=north, 1=south, 2=east, 3=west
-        self.observation_space = spaces.Text(max_length=128)
+        self.observation_space = spaces.Text(max_length=256)
         self.goal = (grid_size - 1, grid_size - 1)
         self.position = (0, 0)
         self.step_count = 0
