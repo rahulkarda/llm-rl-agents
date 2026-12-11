@@ -24,7 +24,7 @@ Design notes:
 - Action space: Discrete(4) (0=north, 1=south, 2=east, 3=west).
 - Goal: reach cell (N-1, N-1).
 - Truncated: True if max_steps reached.
-- info dict includes: step, position, goal, grid_size.
+- info dict includes: step, position, goal, grid_size, distance_to_goal.
 """
 import numpy as np
 import gymnasium as gym
@@ -78,6 +78,13 @@ class SimpleGridWorldEnv(gym.Env):
         truncated = self.step_count >= self.max_steps and not done
         return self._get_obs(), reward, done, truncated, self._get_info()
 
+    @property
+    def distance_to_goal(self):
+        """
+        Returns Manhattan distance from current position to goal.
+        """
+        return abs(self.position[0] - self.goal[0]) + abs(self.position[1] - self.goal[1])
+
     def _get_obs(self):
         """
         Returns text describing current position and grid.
@@ -97,6 +104,7 @@ class SimpleGridWorldEnv(gym.Env):
             "position": self.position,
             "goal": self.goal,
             "grid_size": self.grid_size,
+            "distance_to_goal": self.distance_to_goal,
         }
 
     def render(self, mode="human"):
