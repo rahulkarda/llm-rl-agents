@@ -30,6 +30,14 @@ import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
 
+ACTION_OFFSETS = {
+    0: (-1, 0),  # north
+    1: (1, 0),   # south
+    2: (0, 1),   # east
+    3: (0, -1),  # west
+}
+
+
 class SimpleGridWorldEnv(gym.Env):
     """
     Simple N x N grid world. Agent moves in four directions to reach goal.
@@ -49,48 +57,47 @@ class SimpleGridWorldEnv(gym.Env):
         self.step_count = 0
 
     def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
         self.position = (0, 0)
         self.step_count = 0
-        obs = self._get_obs()
-        info = {"step": self.step_count, "position": self.position, "goal": self.goal, "grid_size": self.grid_size}
-        return obs, info
+        return self._get_obs(), self._get_info()
 
     def step(self, action):
         """
         action: 0=north, 1=south, 2=east, 3=west
         """
+        dx, dy = ACTION_OFFSETS.get(action, (0, 0))
         x, y = self.position
-        if action == 0 and x > 0:
-            x -= 1  # north
-        elif action == 1 and x < self.grid_size - 1:
-            x += 1  # south
-        elif action == 2 and y < self.grid_size - 1:
-            y += 1  # east
-        elif action == 3 and y > 0:
-            y -= 1  # west
-        # else: invalid move, stay
-        self.position = (x, y)
+        new_x = max(0, min(self.grid_size - 1, x + dx))
+        new_y = max(0, min(self.grid_size - 1, y + dy))
+        self.position = (new_x, new_y)
         self.step_count += 1
-        reward = 1.0 if self.position == self.goal else 0.0
-        done = self.position == self.goal
+
+        done = (self.position == self.goal)
+        reward = 1.0 if done else 0.0
         truncated = self.step_count >= self.max_steps and not done
-        obs = self._get_obs()
-        info = {
-            "step": self.step_count,
-            "position": self.position,
-            "goal": self.goal,
-            "grid_size": self.grid_size
-        }
-        return obs, reward, done, truncated, info
+        return self._get_obs(), reward, done, truncated, self._get_info()
 
     def _get_obs(self):
         """
         Returns text describing current position and grid.
         """
         x, y = self.position
-        obs = f"You are at position ({x}, {y}) in a {self.grid_size}x{self.grid_size} grid. "
-        obs += f"Goal is at ({self.goal[0]}, {self.goal[1]})."
-        return obs
+        return (
+            f"You are at position ({x}, {y}) in a {self.grid_size}x{self.grid_size} grid. "
+            f"Goal is at ({self.goal[0]}, {self.goal[1]})."
+        )
+
+    def _get_info(self):
+        """
+        Returns standard step/reset info dictionary.
+        """
+        return {
+            "step": self.step_count,
+            "position": self.position,
+            "goal": self.goal,
+            "grid_size": self.grid_size,
+        }
 
     def render(self, mode="human"):
         grid = np.full((self.grid_size, self.grid_size), ".", dtype=str)
