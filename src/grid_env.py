@@ -2,16 +2,17 @@
 Simple text-based grid world environment for RL agent testing.
 
 Design:
-- Agent starts at (0,0) on a N x N grid.
+- Agent starts at configurable position (default (0,0)) on a N x N grid.
 - Actions: north, south, east, west.
-- Reward: +1 for reaching goal (bottom-right), else 0.
+- Reward: +1 for reaching goal (default bottom-right), else 0.
+- Supports optional obstacle cells that block movement.
 - Observation: string describing position and grid.
 - Max steps: configurable (default 150).
 - Step returns obs (str), reward (float), done (bool), truncated (bool), info (dict).
 
 Usage example:
     from grid_env import SimpleGridWorldEnv
-    env = SimpleGridWorldEnv(grid_size=8, max_steps=150)
+    env = SimpleGridWorldEnv(grid_size=8, max_steps=150, obstacles=[(1, 1), (2, 2)])
     obs, _ = env.reset()
     done = False
     while not done:
@@ -22,9 +23,9 @@ Usage example:
 Design notes:
 - Observation is always a string for easy LLM prompting.
 - Action space: Discrete(4) (0=north, 1=south, 2=east, 3=west).
-- Goal: reach cell (N-1, N-1).
+- Goal: reach cell (N-1, N-1) or custom goal_pos.
 - Truncated: True if max_steps reached.
-- info dict includes: step, position, goal, grid_size, distance_to_goal.
+- info dict includes: step, position, goal, grid_size, distance_to_goal, obstacles.
 """
 import numpy as np
 import gymnasium as gym
@@ -46,19 +47,21 @@ class SimpleGridWorldEnv(gym.Env):
     """
     metadata = {"render.modes": ["human"]}
 
-    def __init__(self, grid_size=8, max_steps=150):
+    def __init__(self, grid_size=8, max_steps=150, start_pos=(0, 0), goal_pos=None, obstacles=None):
         super().__init__()
         self.grid_size = grid_size
         self.max_steps = max_steps
+        self.start_pos = tuple(start_pos)
+        self.goal = tuple(goal_pos) if goal_pos is not None else (grid_size - 1, grid_size - 1)
+        self.obstacles = set(tuple(o) for o in obstacles) if obstacles else set()
         self.action_space = spaces.Discrete(4)  # 0=north, 1=south, 2=east, 3=west
         self.observation_space = spaces.Text(max_length=256)
-        self.goal = (grid_size - 1, grid_size - 1)
-        self.position = (0, 0)
+        self.position = self.start_pos
         self.step_count = 0
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
-        self.position = (0, 0)
+        self.position = self.start_pos
         self.step_count = 0
         return self._get_obs(), self._get_info()
 
@@ -70,6 +73,8 @@ class SimpleGridWorldEnv(gym.Env):
         x, y = self.position
         new_x = max(0, min(self.grid_size - 1, x + dx))
         new_y = max(0, min(self.grid_size - 1, y + dy))
+        if (new_x, new_y) in self.obstacles:
+            new_x, new_y = x, y
         self.position = (new_x, new_y)
         self.step_count += 1
 
@@ -90,10 +95,13 @@ class SimpleGridWorldEnv(gym.Env):
         Returns text describing current position and grid.
         """
         x, y = self.position
-        return (
+        obs_str = (
             f"You are at position ({x}, {y}) in a {self.grid_size}x{self.grid_size} grid. "
             f"Goal is at ({self.goal[0]}, {self.goal[1]})."
         )
+        if self.obstacles:
+            obs_str += f" There are {len(self.obstacles)} obstacle(s) in the grid."
+        return obs_str
 
     def _get_info(self):
         """
@@ -105,10 +113,14 @@ class SimpleGridWorldEnv(gym.Env):
             "goal": self.goal,
             "grid_size": self.grid_size,
             "distance_to_goal": self.distance_to_goal,
+            "obstacles": sorted(list(self.obstacles)),
         }
 
     def render(self, mode="human"):
         grid = np.full((self.grid_size, self.grid_size), ".", dtype=str)
+        for ox, oy in self.obstacles:
+            if 0 <= ox < self.grid_size and 0 <= oy < self.grid_size:
+                grid[ox, oy] = "#"
         x, y = self.position
         gx, gy = self.goal
         grid[gx, gy] = "G"
