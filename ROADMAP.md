@@ -33,3 +33,4 @@
 - [x] Test for safe_json_parse utility
 - [x] Test for nested_dict_update utility
 - [x] Test for discounted returns utility
+- [x] Example script for discounted returns utility
