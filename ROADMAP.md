@@ -32,3 +32,4 @@
 - [x] Test for dict_diff utility
 - [x] Test for safe_json_parse utility
 - [x] Test for nested_dict_update utility
+- [x] Test for discounted returns utility
