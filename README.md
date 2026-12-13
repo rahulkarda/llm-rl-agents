@@ -156,9 +156,23 @@ val5 = deep_get(d, ['a', 'b', 'c', 'd']) # None (since 'c' is not a dict)
 ```
 - Useful for safely handling deeply nested info dicts or episode transitions.
 
+### Utilities: compute_discounted_returns calculation
+
+- Use `compute_discounted_returns` from `src/utils.py` to calculate cumulative discounted returns across an episode trajectory.
+
+Example usage:
+```python
+from utils import compute_discounted_returns
+
+rewards = [1.0, 1.0, 1.0]
+returns = compute_discounted_returns(rewards, gamma=0.9)
+print(returns)  # [2.71, 1.9, 1.0]
+```
+- Computes discounted return for each timestep starting from the end of the step rewards list.
+- Useful for standard RL policy gradient or value target calculations.
+
 ## Design notes
 
 - All agent classes expose a unified `act(observation)` method for compatibility.
 - Recorder supports episode summary statistics and JSONL persistence for debugging and analysis.
 - The project targets classic RL environments (e.g., CartPole, grid games) as well as text-based tasks.
-
