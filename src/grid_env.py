@@ -27,15 +27,22 @@ Design notes:
 - Truncated: True if max_steps reached.
 - info dict includes: step, position, goal, grid_size, distance_to_goal, obstacles.
 """
+from typing import Optional, Tuple, Set, List, Dict, Any
 import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
 
-ACTION_OFFSETS = {
-    0: (-1, 0),  # north
-    1: (1, 0),   # south
-    2: (0, 1),   # east
-    3: (0, -1),  # west
+# Action directional constants
+ACTION_NORTH = 0
+ACTION_SOUTH = 1
+ACTION_EAST = 2
+ACTION_WEST = 3
+
+ACTION_OFFSETS: Dict[int, Tuple[int, int]] = {
+    ACTION_NORTH: (-1, 0),
+    ACTION_SOUTH: (1, 0),
+    ACTION_EAST: (0, 1),
+    ACTION_WEST: (0, -1),
 }
 
 
@@ -47,35 +54,48 @@ class SimpleGridWorldEnv(gym.Env):
     """
     metadata = {"render.modes": ["human"]}
 
-    def __init__(self, grid_size=8, max_steps=150, start_pos=(0, 0), goal_pos=None, obstacles=None):
+    def __init__(
+        self,
+        grid_size: int = 8,
+        max_steps: int = 150,
+        start_pos: Tuple[int, int] = (0, 0),
+        goal_pos: Optional[Tuple[int, int]] = None,
+        obstacles: Optional[List[Tuple[int, int]]] = None,
+    ):
         super().__init__()
         self.grid_size = grid_size
         self.max_steps = max_steps
         self.start_pos = tuple(start_pos)
         self.goal = tuple(goal_pos) if goal_pos is not None else (grid_size - 1, grid_size - 1)
-        self.obstacles = set(tuple(o) for o in obstacles) if obstacles else set()
+        self.obstacles: Set[Tuple[int, int]] = set(tuple(o) for o in obstacles) if obstacles else set()
         self.action_space = spaces.Discrete(4)  # 0=north, 1=south, 2=east, 3=west
         self.observation_space = spaces.Text(max_length=256)
-        self.position = self.start_pos
+        self.position: Tuple[int, int] = self.start_pos
         self.step_count = 0
 
-    def reset(self, seed=None, options=None):
+    def reset(self, seed: Optional[int] = None, options: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, Any]]:
         super().reset(seed=seed)
         self.position = self.start_pos
         self.step_count = 0
         return self._get_obs(), self._get_info()
 
-    def step(self, action):
+    def _calculate_next_position(self, pos: Tuple[int, int], action: int) -> Tuple[int, int]:
         """
-        action: 0=north, 1=south, 2=east, 3=west
+        Calculate target position after action, handling grid boundaries and obstacles.
         """
         dx, dy = ACTION_OFFSETS.get(action, (0, 0))
-        x, y = self.position
-        new_x = max(0, min(self.grid_size - 1, x + dx))
-        new_y = max(0, min(self.grid_size - 1, y + dy))
-        if (new_x, new_y) in self.obstacles:
-            new_x, new_y = x, y
-        self.position = (new_x, new_y)
+        x, y = pos
+        target_x = max(0, min(self.grid_size - 1, x + dx))
+        target_y = max(0, min(self.grid_size - 1, y + dy))
+        if (target_x, target_y) in self.obstacles:
+            return pos
+        return (target_x, target_y)
+
+    def step(self, action: int) -> Tuple[str, float, bool, bool, Dict[str, Any]]:
+        """
+        Execute environment step for given action integer (0=north, 1=south, 2=east, 3=west).
+        """
+        self.position = self._calculate_next_position(self.position, action)
         self.step_count += 1
 
         done = (self.position == self.goal)
@@ -84,13 +104,13 @@ class SimpleGridWorldEnv(gym.Env):
         return self._get_obs(), reward, done, truncated, self._get_info()
 
     @property
-    def distance_to_goal(self):
+    def distance_to_goal(self) -> int:
         """
         Returns Manhattan distance from current position to goal.
         """
         return abs(self.position[0] - self.goal[0]) + abs(self.position[1] - self.goal[1])
 
-    def _get_obs(self):
+    def _get_obs(self) -> str:
         """
         Returns text describing current position and grid.
         """
@@ -103,7 +123,7 @@ class SimpleGridWorldEnv(gym.Env):
             obs_str += f" There are {len(self.obstacles)} obstacle(s) in the grid."
         return obs_str
 
-    def _get_info(self):
+    def _get_info(self) -> Dict[str, Any]:
         """
         Returns standard step/reset info dictionary.
         """
@@ -116,7 +136,7 @@ class SimpleGridWorldEnv(gym.Env):
             "obstacles": sorted(list(self.obstacles)),
         }
 
-    def render(self, mode="human"):
+    def render(self, mode: str = "human") -> None:
         grid = np.full((self.grid_size, self.grid_size), ".", dtype=str)
         for ox, oy in self.obstacles:
             if 0 <= ox < self.grid_size and 0 <= oy < self.grid_size:
@@ -128,5 +148,5 @@ class SimpleGridWorldEnv(gym.Env):
         lines = [" ".join(row) for row in grid]
         print("\n".join(lines))
 
-    def close(self):
+    def close(self) -> None:
         pass
