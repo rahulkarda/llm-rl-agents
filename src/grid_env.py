@@ -52,7 +52,7 @@ class SimpleGridWorldEnv(gym.Env):
     Observation: text describing position and grid.
     Action space: Discrete(4) (north, south, east, west).
     """
-    metadata = {"render.modes": ["human"]}
+    metadata = {"render.modes": ["human", "ansi"]}
 
     def __init__(
         self,
@@ -136,7 +136,7 @@ class SimpleGridWorldEnv(gym.Env):
             "obstacles": sorted(list(self.obstacles)),
         }
 
-    def render(self, mode: str = "human") -> None:
+    def render(self, mode: str = "human") -> Optional[str]:
         grid = np.full((self.grid_size, self.grid_size), ".", dtype=str)
         for ox, oy in self.obstacles:
             if 0 <= ox < self.grid_size and 0 <= oy < self.grid_size:
@@ -146,7 +146,11 @@ class SimpleGridWorldEnv(gym.Env):
         grid[gx, gy] = "G"
         grid[x, y] = "A"
         lines = [" ".join(row) for row in grid]
-        print("\n".join(lines))
+        rendered = "\n".join(lines)
+        if mode == "ansi":
+            return rendered
+        print(rendered)
+        return None
 
     def close(self) -> None:
         pass
