@@ -1,39 +1,53 @@
+"""
+Abstract base agent class for RL environment interactions.
+
+Provides the standard interface (act, reset, step) for all agent implementations,
+including baseline agents (RandomAgent, DeterministicAgent) and LLM policies.
+"""
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, List, Optional, Tuple
+
 
 class Agent(ABC):
     """
     Abstract base class for RL agents.
-    
-    Agents observe the environment state and emit an action.
-    Subclasses must implement 'act'.
-    Use as a base for all agent types (random, heuristic, LLM, etc).
 
-    Usage:
-        - Subclass Agent and implement act(observation) -> action.
-        - Optionally override reset() if agent maintains internal state.
-        - Call reset() at start of each episode.
-    
-    Extension notes:
-        - The observation type is arbitrary and depends on the environment (e.g., array, dict, string).
-        - The action type must be compatible with the environment's action_space.
-        - Agents that keep internal state (e.g., counters, history) should override reset() to clear state between episodes.
-        - For stateless agents, reset() can be a no-op.
+    Subclasses must implement `act(observation)`. Optionally override `reset()`
+    if custom episode cleanup is required beyond resetting step counters.
     """
+
+    def __init__(self) -> None:
+        self.step_count: int = 0
+        self.step_history: List[Tuple[Any, Any]] = []
+
     @abstractmethod
     def act(self, observation: Any) -> Any:
         """
-        Compute and return an action given the current observation.
+        Compute and return an action given the current environment observation.
+
         Args:
-            observation: Environment state (arbitrary type).
+            observation: Environment state representation.
+
         Returns:
-            action: Action to take (type depends on env).
+            action: Action compatible with the target environment.
         """
         ...
 
     def reset(self) -> None:
         """
-        Called at episode start. Override if agent maintains internal state.
-        Default: no-op.
+        Reset internal state and step tracking at the start of a new episode.
         """
-        pass
+        self.step_count = 0
+        self.step_history.clear()
+
+    def step(self, observation: Optional[Any] = None, action: Optional[Any] = None) -> None:
+        """
+        Update step metrics and log the step transition history.
+
+        Args:
+            observation: Optional environment observation at this step.
+            action: Optional action taken at this step.
+        """
+        self.step_count += 1
+        if observation is not None or action is not None:
+            self.step_history.append((observation, action))
