@@ -7,12 +7,12 @@ Design:
 - Reward: +1 for reaching goal (default bottom-right), else 0.
 - Supports optional obstacle cells that block movement.
 - Observation: string describing position and grid.
-- Max steps: configurable (default 150).
+- Max steps: configurable (default 100).
 - Step returns obs (str), reward (float), done (bool), truncated (bool), info (dict).
 
 Usage example:
     from grid_env import SimpleGridWorldEnv
-    env = SimpleGridWorldEnv(grid_size=8, max_steps=150, obstacles=[(1, 1), (2, 2)])
+    env = SimpleGridWorldEnv(grid_size=8, max_steps=100, obstacles=[(1, 1), (2, 2)])
     obs, _ = env.reset()
     done = False
     while not done:
@@ -57,7 +57,7 @@ class SimpleGridWorldEnv(gym.Env):
     def __init__(
         self,
         grid_size: int = 8,
-        max_steps: int = 150,
+        max_steps: int = 100,
         start_pos: Tuple[int, int] = (0, 0),
         goal_pos: Optional[Tuple[int, int]] = None,
         obstacles: Optional[List[Tuple[int, int]]] = None,
