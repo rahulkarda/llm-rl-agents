@@ -79,17 +79,23 @@ class SimpleGridWorldEnv(gym.Env):
         self.step_count = 0
         return self._get_obs(), self._get_info()
 
+    def _is_within_bounds(self, pos: Tuple[int, int]) -> bool:
+        """Check if a position is within the grid boundaries."""
+        x, y = pos
+        return 0 <= x < self.grid_size and 0 <= y < self.grid_size
+
     def _calculate_next_position(self, pos: Tuple[int, int], action: int) -> Tuple[int, int]:
         """
         Calculate target position after action, handling grid boundaries and obstacles.
         """
         dx, dy = ACTION_OFFSETS.get(action, (0, 0))
-        x, y = pos
-        target_x = max(0, min(self.grid_size - 1, x + dx))
-        target_y = max(0, min(self.grid_size - 1, y + dy))
-        if (target_x, target_y) in self.obstacles:
+        target_x = max(0, min(self.grid_size - 1, pos[0] + dx))
+        target_y = max(0, min(self.grid_size - 1, pos[1] + dy))
+        candidate = (target_x, target_y)
+
+        if candidate in self.obstacles:
             return pos
-        return (target_x, target_y)
+        return candidate
 
     def step(self, action: int) -> Tuple[str, float, bool, bool, Dict[str, Any]]:
         """
@@ -139,7 +145,7 @@ class SimpleGridWorldEnv(gym.Env):
     def render(self, mode: str = "human") -> Optional[str]:
         grid = np.full((self.grid_size, self.grid_size), ".", dtype=str)
         for ox, oy in self.obstacles:
-            if 0 <= ox < self.grid_size and 0 <= oy < self.grid_size:
+            if self._is_within_bounds((ox, oy)):
                 grid[ox, oy] = "#"
         x, y = self.position
         gx, gy = self.goal
