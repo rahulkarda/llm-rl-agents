@@ -37,3 +37,4 @@
 - [x] Test for deep_merge_dicts utility
 - [x] Example script for deep_merge_dicts utility
 - [x] Test for list_chunk utility
+- [x] Example script for list_chunk utility
