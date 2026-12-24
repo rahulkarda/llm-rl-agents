@@ -1,3 +1,15 @@
+"""
+LLM-based policy agent wrapper.
+
+Provides PromptedLLMAgent, an agent subclass that uses an LLM (e.g. OpenAI GPT models)
+to produce actions by formatting observations into prompts and parsing structured JSON responses.
+
+Key features:
+- Observation formatting via custom prompt templates or direct string/JSON serialization.
+- Action parsing from JSON output with fallback to random action sampling on failure.
+- Retry logic for API calls using tenacity.
+- Token count, latency, and parse error instrumentation.
+"""
 import os
 import random
 import json
@@ -32,6 +44,7 @@ class PromptedLLMAgent(Agent):
                  temperature: float = 0.7,
                  template: Optional[Callable[[Any], str]] = None,
                  template_kwargs: Optional[Dict[str, Any]] = None):
+        super().__init__()
         self.action_space = action_space
         self.system_prompt = system_prompt
         self.model = model
@@ -55,7 +68,13 @@ class PromptedLLMAgent(Agent):
         if not os.environ.get("OPENAI_API_KEY"):
             raise RuntimeError("OPENAI_API_KEY environment variable required for OpenAI LLM access.")
 
-    def reset(self):
+    def reset(self) -> None:
+        """
+        Reset internal agent state for a new episode.
+
+        Clears stored last_prompt, last_response, last_action, and resets token/latency stats.
+        """
+        super().reset()
         self.last_prompt = None
         self.last_response = None
         self.last_action = None
@@ -70,7 +89,13 @@ class PromptedLLMAgent(Agent):
     @retry(stop=stop_after_attempt(2), wait=wait_fixed(0.5))
     def _call_llm(self, prompt: str) -> str:
         """
-        Call OpenAI chat completion, return response text.
+        Invoke OpenAI chat completion API with the given prompt string.
+
+        Args:
+            prompt: Text prompt derived from current observation.
+
+        Returns:
+            Raw model output response string.
         """
         start = time.time()
         resp = openai.ChatCompletion.create(
@@ -90,7 +115,13 @@ class PromptedLLMAgent(Agent):
 
     def _format_prompt(self, observation: Any) -> str:
         """
-        Format prompt from observation using template if provided.
+        Format the environment observation into a string prompt for the LLM.
+
+        Args:
+            observation: Current environment state (str, dict, or custom object).
+
+        Returns:
+            Formatted prompt string.
         """
         if self.template:
             return self.template(observation, **self.template_kwargs)
@@ -101,8 +132,15 @@ class PromptedLLMAgent(Agent):
 
     def _parse_action(self, llm_output: str) -> Any:
         """
-        Try to extract action from LLM output (expects JSON like {"action": 0}).
-        Returns parsed action or None if parsing fails.
+        Parse structured action from LLM text response.
+
+        Expects JSON object containing an 'action' key (e.g. {"action": 0}).
+
+        Args:
+            llm_output: Raw text output from LLM chat completion.
+
+        Returns:
+            Extracted action value, or None if parsing fails.
         """
         try:
             obj = json.loads(llm_output)
@@ -113,6 +151,19 @@ class PromptedLLMAgent(Agent):
         return None
 
     def act(self, observation: Any) -> Any:
+        """
+        Select an action given an environment observation by querying the LLM.
+
+        Formats the observation into a prompt, sends it to the LLM, and parses
+        the returned JSON for an action. If API call or action parsing fails, or
+        if the parsed action is invalid for the action space, falls back to a random action.
+
+        Args:
+            observation: Current environment observation.
+
+        Returns:
+            Selected action compatible with self.action_space.
+        """
         prompt = self._format_prompt(observation)
         self.last_prompt = prompt
         try:
