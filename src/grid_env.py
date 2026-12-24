@@ -25,8 +25,9 @@ Design notes:
 - Action space: Discrete(4) (0=north, 1=south, 2=east, 3=west).
 - Goal: reach cell (N-1, N-1) or custom goal_pos.
 - Truncated: True if max_steps reached.
-- info dict includes: step, position, goal, grid_size, distance_to_goal, obstacles.
+- info dict includes: step, position, goal, grid_size, distance_to_goal, shortest_path_distance, obstacles.
 """
+from collections import deque
 from typing import Optional, Tuple, Set, List, Dict, Any
 import numpy as np
 import gymnasium as gym
@@ -116,6 +117,28 @@ class SimpleGridWorldEnv(gym.Env):
         """
         return abs(self.position[0] - self.goal[0]) + abs(self.position[1] - self.goal[1])
 
+    def shortest_path_distance(self) -> Optional[int]:
+        """
+        Compute shortest path distance (step count) from current position to goal using BFS,
+        taking obstacles into account. Returns None if goal is unreachable.
+        """
+        if self.position == self.goal:
+            return 0
+        queue = deque([(self.position, 0)])
+        visited = {self.position}
+        while queue:
+            (cx, cy), dist = queue.popleft()
+            for dx, dy in [(-1, 0), (1, 0), (0, 1), (0, -1)]:
+                nx, ny = cx + dx, cy + dy
+                if 0 <= nx < self.grid_size and 0 <= ny < self.grid_size:
+                    npos = (nx, ny)
+                    if npos == self.goal:
+                        return dist + 1
+                    if npos not in self.obstacles and npos not in visited:
+                        visited.add(npos)
+                        queue.append((npos, dist + 1))
+        return None
+
     def _get_obs(self) -> str:
         """
         Returns text describing current position and grid.
@@ -139,6 +162,7 @@ class SimpleGridWorldEnv(gym.Env):
             "goal": self.goal,
             "grid_size": self.grid_size,
             "distance_to_goal": self.distance_to_goal,
+            "shortest_path_distance": self.shortest_path_distance(),
             "obstacles": sorted(list(self.obstacles)),
         }
 
