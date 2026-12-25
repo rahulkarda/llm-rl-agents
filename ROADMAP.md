@@ -39,3 +39,4 @@
 - [x] Test for list_chunk utility
 - [x] Example script for list_chunk utility
 - [x] Moving average metric utility
+- [x] Test for reward normalization utility
